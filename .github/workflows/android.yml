@@ -88,7 +88,7 @@ jobs:
 
       - name: Run the tests
         working-directory: android
-        run: ./gradlew --no-daemon :romm-kit:testDebugUnitTest :app:testDebugUnitTest
+        run: ./gradlew --no-daemon -Dorg.gradle.java.home="$JAVA_HOME" :romm-kit:testDebugUnitTest :app:testDebugUnitTest
 
       - name: Build the APK
         working-directory: android
@@ -99,7 +99,7 @@ jobs:
             version="$GITHUB_REF_NAME"
             release="${version##*-romm.}"
           fi
-          ./gradlew --no-daemon -Promm.release="$release" :app:assembleRelease
+          ./gradlew --no-daemon -Dorg.gradle.java.home="$JAVA_HOME" -Promm.release="$release" :app:assembleRelease
           rm -f "$RUNNER_TEMP/release.jks" key.properties
           cp app/build/outputs/apk/release/*.apk "$GITHUB_WORKSPACE/hakuXRomM-$version.apk"
 
