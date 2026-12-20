@@ -21,7 +21,14 @@
     android:allowBackup="false"
     android:appCategory="game"
     android:supportsRtl="true"
+    android:networkSecurityConfig="@xml/romm_network_security_config"
     android:theme="@style/Theme.HakuX">
+
+    <!-- RomM: the games in RomM, for the core's process. -->
+    <provider
+      android:name="io.github.theprismsystem.romm.RomMFilesProvider"
+      android:authorities="${applicationId}.romm"
+      android:exported="false" />
 
     <!-- The app's screens (Compose) and the entry for frontends' launches.
          singleTop: a frontend's launch while the library is open comes to
@@ -45,6 +52,13 @@
         <data android:scheme="file" />
         <data android:scheme="content" />
         <data android:mimeType="*/*" />
+      </intent-filter>
+
+      <!-- RomM: a game in RomM, romm://<file id>/<file name> -->
+      <intent-filter>
+        <action android:name="android.intent.action.VIEW" />
+        <category android:name="android.intent.category.DEFAULT" />
+        <data android:scheme="romm" />
       </intent-filter>
     </activity>
 

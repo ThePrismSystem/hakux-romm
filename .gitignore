@@ -38,6 +38,7 @@ profile-out-*/
 /android/app/src/main/jniLibs/arm64-v8a/libfile_redirect_hook.so
 /android/app/src/main/jniLibs/arm64-v8a/libgsl_alloc_hook.so
 /android/app/src/main/jniLibs/arm64-v8a/libhook_impl.so
+/android/app/src/main/jniLibs/arm64-v8a/libkgsl_context_hook.so
 
 # local agent instructions (not versioned)
 /CLAUDE.md
@@ -50,3 +51,6 @@ profile-out-*/
 
 # Shared build/device lock between sessions (not versioned)
 /.device.lock
+
+# RomM: the engine for Android, from external/RomM-On-Demand/android/build-libromm.sh.
+/android/romm/sdk/

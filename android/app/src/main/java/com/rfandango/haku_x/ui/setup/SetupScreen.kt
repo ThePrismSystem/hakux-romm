@@ -1,5 +1,6 @@
 package com.rfandango.haku_x.ui.setup
 
+import android.content.Intent
 import android.net.Uri
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -19,12 +20,15 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.LifecycleResumeEffect
 import com.rfandango.haku_x.R
 import com.rfandango.haku_x.data.AppPrefs
 import com.rfandango.haku_x.data.Storage
+import com.rfandango.haku_x.romm.RomMLibrary
 import com.rfandango.haku_x.ui.common.OnboardingCard
 import com.rfandango.haku_x.ui.common.OnboardingLead
 import com.rfandango.haku_x.ui.common.OnboardingPage
+import io.github.theprismsystem.romm.ui.RomMSettingsActivity
 
 /**
  * First run: the games folder, the one thing the native core needs (it boots
@@ -36,7 +40,12 @@ fun SetupScreen(onDone: () -> Unit) {
   val context = LocalContext.current
   val prefs = remember { AppPrefs(context) }
   var folder by remember { mutableStateOf(prefs.gamesFolderUri) }
-  val ready = remember(folder) { Storage.isFolderReady(context, folder) }
+  var signedIn by remember { mutableStateOf(RomMLibrary.isSignedIn) }
+  LifecycleResumeEffect(Unit) {
+    signedIn = RomMLibrary.isSignedIn
+    onPauseOrDispose {}
+  }
+  val ready = remember(folder, signedIn) { signedIn || Storage.isFolderReady(context, folder) }
 
   val pickFolder = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocumentTree()) { uri: Uri? ->
     if (uri != null) {
@@ -63,6 +72,16 @@ fun SetupScreen(onDone: () -> Unit) {
       )
       OutlinedButton(onClick = { pickFolder.launch(folder) }) {
         Text(stringResource(R.string.setup_pick_disc))
+      }
+    }
+    OnboardingCard(stringResource(R.string.settings_romm)) {
+      Text(
+        stringResource(if (signedIn) R.string.setup_romm_signed_in else R.string.setup_romm_body),
+        style = MaterialTheme.typography.bodyMedium,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+      )
+      OutlinedButton(onClick = { context.startActivity(Intent(context, RomMSettingsActivity::class.java)) }) {
+        Text(stringResource(R.string.setup_romm_open))
       }
     }
     Spacer(Modifier.height(8.dp))

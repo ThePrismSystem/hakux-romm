@@ -14,3 +14,7 @@ dependencyResolutionManagement {
 }
 rootProject.name = "hakuX"
 include(":app")
+
+// RomM: the part of the RomM integration that emulator apps share.
+include(":romm-kit")
+project(":romm-kit").projectDir = file("../external/RomM-On-Demand/android/kit")

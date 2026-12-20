@@ -2,6 +2,7 @@ package com.rfandango.haku_x
 
 import android.app.Application
 import com.rfandango.haku_x.data.Logs
+import com.rfandango.haku_x.romm.RomMLibrary
 import java.io.File
 
 class HakuXApplication : Application() {
@@ -12,6 +13,7 @@ class HakuXApplication : Application() {
      * process (":native") starts its own log in NativeCoreActivity. */
     if (getProcessName() == packageName) {
       Logs.startApp(this)
+      RomMLibrary.initialize(this)
       dropPerfMaps()
     }
   }

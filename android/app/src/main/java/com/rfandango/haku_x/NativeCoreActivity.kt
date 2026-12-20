@@ -48,6 +48,8 @@ import com.rfandango.haku_x.data.hdd.Dashboard
 import com.rfandango.haku_x.input.PadRouter
 import com.rfandango.haku_x.overlay.OverlayEditorBar
 import com.rfandango.haku_x.ui.theme.AppTheme
+import io.github.theprismsystem.romm.RomMRemoteGame
+import io.github.theprismsystem.romm.ui.RomMGameOverlay
 import java.io.File
 import java.util.TimeZone
 import org.libsdl.app.SDLActivity
@@ -202,6 +204,7 @@ class NativeCoreActivity : SDLActivity(), InputManager.InputDeviceListener {
   private fun restartGame() {
     if (relaunchStarted) return
     relaunchStarted = true
+    romm?.restarting()
     RelaunchActivity.heldFrame(this).delete()
     startActivity(
       Intent(this, RelaunchActivity::class.java)
@@ -217,6 +220,17 @@ class NativeCoreActivity : SDLActivity(), InputManager.InputDeviceListener {
     finish()
     RelaunchActivity.noCloseTransition(this)
     android.os.Process.killProcess(android.os.Process.myPid())
+  }
+
+  /**
+   * RomM, in the app's main process: a game in RomM is read through it, and the saves go up when
+   * this process has ended.
+   */
+  private var romm: RomMRemoteGame? = null
+  private val rommFirstFrame = object : Runnable {
+    override fun run() {
+      if (nativeGetFrameShown()) romm?.frameShown() else fpsHandler.postDelayed(this, ROMM_FRAME_POLL_MS)
+    }
   }
 
   override fun getLibraries(): Array<String> = arrayOf("SDL3", "hakuxcore")
@@ -306,6 +320,7 @@ class NativeCoreActivity : SDLActivity(), InputManager.InputDeviceListener {
     if (AppTheme.isDark(this)) {
       setTheme(R.style.Theme_HakuX_Game_Dark)
     }
+    romm = RomMRemoteGame.begin(this)
     discArg = openDisc()
     Logs.startGame(this, gameName(), when {
       intent.getBooleanExtra(EXTRA_RELAUNCH, false) -> "relaunched into another XBE"
@@ -319,6 +334,10 @@ class NativeCoreActivity : SDLActivity(), InputManager.InputDeviceListener {
     setupOnScreenController()
     setupFpsOverlay()
     setupShaderBuildLine()
+    romm?.let {
+      RomMGameOverlay.addTo(this, it)
+      fpsHandler.post(rommFirstFrame)
+    }
     if (intent.getBooleanExtra(EXTRA_RELAUNCH, false) || intent.hasExtra(EXTRA_LOADSTATE)) {
       showHeldFrame(intent.getStringExtra(EXTRA_LOADSTATE))
     }
@@ -411,6 +430,7 @@ class NativeCoreActivity : SDLActivity(), InputManager.InputDeviceListener {
   fun restartInto(path: String) {
     if (relaunchStarted) return
     relaunchStarted = true
+    romm?.restarting()
     Log.i(TAG, "savestate: starting the core again into $path")
     val uri = discUri?.toString() ?: intent.getStringExtra(EXTRA_DVD_URI)
     startActivity(
@@ -495,6 +515,7 @@ class NativeCoreActivity : SDLActivity(), InputManager.InputDeviceListener {
     fpsHandler.removeCallbacks(fpsRunnable)
     fpsHandler.removeCallbacks(fatalRunnable)
     fpsHandler.removeCallbacks(rumbleRunnable)
+    fpsHandler.removeCallbacks(rommFirstFrame)
     loadingDialog?.dismiss()
     (getSystemService(Context.INPUT_SERVICE) as InputManager).unregisterInputDeviceListener(this)
     multicastLock?.release()
@@ -916,6 +937,7 @@ class NativeCoreActivity : SDLActivity(), InputManager.InputDeviceListener {
   private fun startRelaunch() {
     if (relaunchStarted) return
     relaunchStarted = true
+    romm?.restarting()
     val uri = discUri?.toString() ?: intent.getStringExtra(EXTRA_DVD_URI)
     startActivity(
       Intent(this, RelaunchActivity::class.java)
@@ -1111,6 +1133,7 @@ class NativeCoreActivity : SDLActivity(), InputManager.InputDeviceListener {
 
   companion object {
     private const val TAG = "hakuX-native"
+    private const val ROMM_FRAME_POLL_MS = 250L
     const val EXTRA_DVD_URI = "dvdUri"
     /** Boot the XBE of the saved launch data page (a title's XLaunchNewImage). */
     const val EXTRA_RELAUNCH = "relaunch"

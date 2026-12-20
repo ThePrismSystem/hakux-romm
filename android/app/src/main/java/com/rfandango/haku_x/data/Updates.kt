@@ -26,16 +26,16 @@ import java.net.URL
 import java.util.concurrent.atomic.AtomicBoolean
 
 /**
- * hakuX's releases on GitHub (rfandango/hakuX): the latest one, when it is newer than this app, with
+ * This fork's releases on GitHub (ThePrismSystem/hakux-romm): the latest one, when it is newer than this app, with
  * its notes and its APK. A check runs once as the app's screens start, and on demand in the settings;
  * the APK is downloaded into the cache, checked to be this app signed as this app, and handed to the
  * system installer, which asks the user (UpdateInstallReceiver).
  */
 object Updates {
   private const val TAG = "hakuX-update"
-  private const val REPO = "rfandango/hakuX"
+  private const val REPO = "ThePrismSystem/hakux-romm"
   /** The release builds' application id (a debug build's has ".debug"): what the APK must be. */
-  private const val RELEASE_PACKAGE = "com.rfandango.haku_x"
+  private const val RELEASE_PACKAGE = "io.github.theprismsystem.hakuxromm"
   private const val TIMEOUT_MS = 15_000
 
   class Release(
