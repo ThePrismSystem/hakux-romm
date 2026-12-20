@@ -8,11 +8,11 @@ import android.os.Bundle
 import android.util.Log
 import android.view.KeyEvent
 import android.view.MotionEvent
-import androidx.activity.ComponentActivity
 import androidx.activity.SystemBarStyle
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.compose.runtime.SideEffect
+import androidx.fragment.app.FragmentActivity
 import com.rfandango.haku_x.data.AppPrefs
 import com.rfandango.haku_x.data.Game
 import com.rfandango.haku_x.data.PreviousVersion
@@ -21,10 +21,12 @@ import com.rfandango.haku_x.data.Storage
 import com.rfandango.haku_x.data.hdd.Dashboard
 import com.rfandango.haku_x.data.hdd.HddStore
 import com.rfandango.haku_x.input.InputCapture
+import com.rfandango.haku_x.romm.RomMLibrary
 import com.rfandango.haku_x.ui.HakuXApp
 import com.rfandango.haku_x.ui.theme.AppTheme
 import com.rfandango.haku_x.ui.theme.HakuXTheme
 import com.rfandango.haku_x.ui.theme.appInDarkTheme
+import io.github.theprismsystem.romm.ui.RomMPlayActivity
 import java.io.File
 
 /**
@@ -32,13 +34,13 @@ import java.io.File
  * entry for frontends that launch a game directly (a VIEW intent with the
  * image, or a rom_path extra): those go straight to the core.
  */
-class LauncherActivity : ComponentActivity() {
+class LauncherActivity : FragmentActivity() {
   override fun onCreate(savedInstanceState: Bundle?) {
     super.onCreate(savedInstanceState)
     val prefs = AppPrefs(this)
 
     val usableFolders = prefs.gamesFolders.filter { Storage.hasReadPermission(this, it) }
-    val folderReady = usableFolders.isNotEmpty()
+    val folderReady = usableFolders.isNotEmpty() || RomMLibrary.isSignedIn
     val lastGame = prefs.lastGameUri
     val lastGameUsable = prefs.lastGamePath?.let { File(it).isFile } == true ||
       (lastGame != null && (Storage.hasReadPermission(this, lastGame) || folderReady))
@@ -119,22 +121,26 @@ class LauncherActivity : ComponentActivity() {
     state: String? = null,
   ) {
     AppPrefs(this).rememberLaunch(uri, relativePath, title)
-    startActivity(Intent(this, NativeCoreActivity::class.java).apply {
+    val core = Intent(this, NativeCoreActivity::class.java).apply {
       putExtra(NativeCoreActivity.EXTRA_DVD_URI, uri.toString())
       putExtra(EXTRA_LAUNCHED_EXTERNALLY, launchedExternally)
       if (state != null) putExtra(NativeCoreActivity.EXTRA_LOADSTATE, state)
       /* a frontend's: the game alone in the app's task (a library left in it
        * goes), so that what's under it when it closes is the frontend */
       if (launchedExternally) addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK)
-    })
-    finish()
+    }
+    /* RomM: the saves come down first, and a game in RomM is connected to; the library stays to go
+     * back to from there, until the game closes and starts it anew */
+    val withRomM = RomMLibrary.isSignedIn || RomMLibrary.isInRomM(uri)
+    startActivity(if (withRomM) RomMPlayActivity.intent(this, RomMLibrary.pathOf(uri), core) else core)
+    if (!withRomM || launchedExternally) finish()
   }
 
   /* A frontend's launch while the library is open (singleTop). */
   override fun onNewIntent(intent: Intent) {
     super.onNewIntent(intent)
     setIntent(intent)
-    if (AppPrefs(this).gamesFolders.any { Storage.hasReadPermission(this, it) }) {
+    if (RomMLibrary.isSignedIn || AppPrefs(this).gamesFolders.any { Storage.hasReadPermission(this, it) }) {
       launchExternal()
     }
   }
@@ -148,7 +154,7 @@ class LauncherActivity : ComponentActivity() {
   }
 
   private fun externalGame(): Uri? {
-    intent?.data?.let { return it }
+    intent?.data?.let { return RomMLibrary.openable(this, it) }
     val path = intent?.getStringExtra("rom_path") ?: return null
     val file = File(path)
     return if (file.isFile) Uri.fromFile(file) else null

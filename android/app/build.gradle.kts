@@ -27,12 +27,14 @@ android {
   ndkVersion = "29.0.14206865"
 
   defaultConfig {
-    applicationId = "com.rfandango.haku_x"
+    applicationId = "io.github.theprismsystem.hakuxromm" // RomM: installs beside hakuX
     minSdk = 28
     targetSdk = 36
 
-    versionCode = 9
-    versionName = "1.3.0"
+    // RomM: hakuX's version and this fork's release of it (-Promm.release)
+    val rommRelease = providers.gradleProperty("romm.release").map { it.toInt() }.getOrElse(0)
+    versionCode = 9 * 100 + maxOf(rommRelease, 1)
+    versionName = "1.3.0" + if (rommRelease > 0) "-romm.$rommRelease" else ""
 
     ndk {
       abiFilters += listOf("arm64-v8a")
@@ -41,6 +43,17 @@ android {
     // src/main/jniLibs from native/ (tools/native/app-libs.sh); the app
     // builds no native code of its own.
 
+    // RomM: but for the RomM kit's, libromm-kit.so.
+    externalNativeBuild {
+      cmake { arguments("-DANDROID_STL=c++_static", "-DROMM_LIBS=${rootProject.file("romm/sdk/lib")}") }
+    }
+  }
+
+  externalNativeBuild {
+    cmake {
+      path = file("../../external/RomM-On-Demand/android/native/CMakeLists.txt")
+      version = "3.31.6"
+    }
   }
 
   signingConfigs {
@@ -57,7 +70,7 @@ android {
   buildTypes {
     debug {
       applicationIdSuffix = ".debug"
-      resValue("string", "app_name", "hakuX Debug")
+      resValue("string", "app_name", "hakuX RomM Debug")
       ndk {
         debugSymbolLevel = "NONE"
       }
@@ -74,7 +87,7 @@ android {
       )
     }
     release {
-      resValue("string", "app_name", "hakuX")
+      resValue("string", "app_name", "hakuX RomM")
       isMinifyEnabled = true
       proguardFiles(
         getDefaultProguardFile("proguard-android-optimize.txt"),
@@ -82,6 +95,8 @@ android {
       )
       if (hasReleaseKeystore) {
         signingConfig = signingConfigs.getByName("release")
+      } else {
+        signingConfig = signingConfigs.getByName("debug") // RomM: so that it installs
       }
     }
   }
@@ -108,6 +123,7 @@ android {
   }
 
   // The repository's mods/ folder as assets/mods (syncModAssets below).
+  sourceSets.getByName("main").jniLibs.srcDir("../romm/sdk/lib") // RomM: libromm.so from build-libromm.sh
   sourceSets.getByName("main").assets.srcDir(layout.buildDirectory.dir("generated/modAssets").get().asFile)
 }
 
@@ -121,6 +137,9 @@ val syncModAssets = tasks.register<Sync>("syncModAssets") {
 tasks.named("preBuild") { dependsOn(syncModAssets) }
 
 dependencies {
+  implementation(project(":romm-kit"))
+  implementation("androidx.appcompat:appcompat:1.7.0")
+  implementation("com.google.android.material:material:1.12.0")
   implementation("androidx.core:core-ktx:1.15.0")
   implementation("androidx.documentfile:documentfile:1.0.1")
 

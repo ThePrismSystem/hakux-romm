@@ -3,6 +3,7 @@ package com.rfandango.haku_x.ui.settings
 import android.app.DatePickerDialog
 import android.app.TimePickerDialog
 import android.content.Context
+import android.content.Intent
 import android.net.Uri
 import android.text.format.DateFormat
 import android.text.format.DateUtils
@@ -52,6 +53,7 @@ import com.rfandango.haku_x.ui.common.notify
 import com.rfandango.haku_x.ui.theme.AppTheme
 import com.rfandango.haku_x.ui.theme.appInDarkTheme
 import com.rfandango.haku_x.ui.update.UpdateDialog
+import io.github.theprismsystem.romm.ui.RomMSettingsActivity
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -164,6 +166,9 @@ fun SettingsScreen(
       ) {
         replacing = null
         pickFolder.launch(folders.lastOrNull())
+      }
+      ActionItem(title = stringResource(R.string.settings_romm), summary = stringResource(R.string.settings_romm_desc), icon = null) {
+        context.startActivity(Intent(context, RomMSettingsActivity::class.java))
       }
 
       Section(stringResource(R.string.settings_section_controls))

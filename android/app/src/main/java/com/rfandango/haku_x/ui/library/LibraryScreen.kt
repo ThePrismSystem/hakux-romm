@@ -111,6 +111,7 @@ import com.rfandango.haku_x.data.ModCatalog
 import com.rfandango.haku_x.data.SaveStateStore
 import com.rfandango.haku_x.data.Updates
 import com.rfandango.haku_x.data.XisoConverter
+import com.rfandango.haku_x.romm.RomMLibrary
 import com.rfandango.haku_x.ui.common.ConfirmDialog
 import com.rfandango.haku_x.ui.common.ProgressBlock
 import com.rfandango.haku_x.ui.common.ThumbnailShape
@@ -170,7 +171,7 @@ fun LibraryScreen(
           }
         }
         // the folders listed again, as a pull does (a controller can't pull)
-        IconButton(onClick = vm::refresh, modifier = Modifier.padding(start = 4.dp)) {
+        IconButton(onClick = vm::refreshAll, modifier = Modifier.padding(start = 4.dp)) {
           Icon(Icons.Filled.Refresh, contentDescription = stringResource(R.string.library_refresh))
         }
         IconButton(onClick = onOpenSettings) {
@@ -181,7 +182,7 @@ fun LibraryScreen(
       // it only goes once isRefreshing has been true.
       PullToRefreshBox(
         isRefreshing = state.loading,
-        onRefresh = vm::refresh,
+        onRefresh = vm::refreshAll,
         modifier = Modifier.fillMaxSize().padding(top = 12.dp),
       ) {
         val games = state.visibleGames
@@ -381,13 +382,23 @@ private fun GameList(
               )
             }
             // A full dump (the video partition first) can become an XISO.
-            if (disc?.isFullDump == true) {
+            if (disc?.isFullDump == true && !RomMLibrary.isInRomM(game.uri)) {
               DropdownMenuItem(
                 text = { Text(stringResource(R.string.library_menu_convert)) },
                 leadingIcon = { Icon(Icons.Filled.Build, contentDescription = null) },
                 onClick = {
                   menuFor = null
                   onConvert(game)
+                },
+              )
+            }
+            if (remember(game.uri, disc) { RomMLibrary.canPickSaves(game) }) {
+              DropdownMenuItem(
+                text = { Text(stringResource(R.string.library_menu_romm_saves)) },
+                leadingIcon = { Icon(Icons.Filled.Refresh, contentDescription = null) },
+                onClick = {
+                  menuFor = null
+                  RomMLibrary.pickSaves(context, game)
                 },
               )
             }

@@ -18,6 +18,7 @@ import com.rfandango.haku_x.data.Storage
 import com.rfandango.haku_x.data.XisoConverter
 import com.rfandango.haku_x.data.hdd.Dashboard
 import com.rfandango.haku_x.data.hdd.HddStore
+import com.rfandango.haku_x.romm.RomMLibrary
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.currentCoroutineContext
@@ -129,6 +130,13 @@ class LibraryViewModel(app: Application) : AndroidViewModel(app) {
 
   init {
     refresh()
+    viewModelScope.launch { RomMLibrary.changes.collect { refresh() } }
+  }
+
+  /** Asked for on screen: RomM's list is got again too. */
+  fun refreshAll() {
+    refresh()
+    RomMLibrary.refresh()
   }
 
   /** Back on screen: the games folders may have changed in the settings, the dashboard come or gone (Hard disk). */
@@ -186,31 +194,34 @@ class LibraryViewModel(app: Application) : AndroidViewModel(app) {
         it.copy(loading = true, toRead = 0, read = 0, games = emptyList(), info = emptyMap(), icons = emptyMap())
       }
       val ready = withContext(Dispatchers.IO) { folders.filter { Storage.isFolderReady(app, it) } }
-      if (ready.isEmpty()) {
+      if (ready.isEmpty() && !RomMLibrary.isSignedIn) {
         _state.update { it.copy(folderReady = false, loading = false) }
         return@launch
       }
       _state.update { it.copy(folderReady = true) }
       val t0 = SystemClock.elapsedRealtime()
-      val games = withContext(Dispatchers.IO) { GameScanner.scan(app, ready) }
-      Log.i("hakuX-library", "scan: ${games.size} games in ${ready.size} folders, ${SystemClock.elapsedRealtime() - t0} ms")
+      val found = withContext(Dispatchers.IO) { GameScanner.scan(app, ready) }
+      Log.i("hakuX-library", "scan: ${found.size} games in ${ready.size} folders, ${SystemClock.elapsedRealtime() - t0} ms")
       val info = withContext(Dispatchers.IO) {
-        games.mapNotNull { g -> discInfo.cached(g)?.let { g.uri to it } }.toMap(HashMap())
+        found.mapNotNull { g -> discInfo.cached(g)?.let { g.uri to it } }.toMap(HashMap())
       }
-      if (games.isNotEmpty()) {
-        withContext(Dispatchers.IO) { discInfo.retainOnly(games) }
-      }
-      val toRead = games.filter { it.uri !in info }
+      val toRead = found.filter { it.uri !in info }
       _state.update { it.copy(toRead = toRead.size) }
       toRead.forEachIndexed { i, game ->
         withContext(Dispatchers.IO) { discInfo.read(game) }?.let { info[game.uri] = it }
         _state.update { it.copy(read = i + 1) }
       }
-      val icons = withContext(Dispatchers.IO) { loadIcons(info) }
+      val remote = withContext(Dispatchers.IO) { RomMLibrary.games(found, info) }
+      val games = found + remote
+      withContext(Dispatchers.IO) {
+        for (game in remote) discInfo.cached(game)?.let { info[game.uri] = it }
+        if (games.isNotEmpty()) discInfo.retainOnly(games)
+      }
+      val icons = withContext(Dispatchers.IO) { loadIcons(info) + loadCovers(remote.filter { info[it.uri]?.icon == null }) }
       _state.update { s ->
         s.copy(
           loading = false,
-          games = sorted(games.map { g -> info[g.uri]?.title?.let { g.copy(title = it) } ?: g }),
+          games = sorted(found.map { g -> info[g.uri]?.title?.let { g.copy(title = it) } ?: g } + remote),
           info = info.toMap(),
           icons = icons,
         )
@@ -286,6 +297,10 @@ class LibraryViewModel(app: Application) : AndroidViewModel(app) {
   fun setQuery(query: String) = _state.update { it.copy(query = query) }
 
   private fun sorted(games: List<Game>) = games.sortedBy { it.title.lowercase(Locale.ROOT) }
+
+  /** RomM's covers for the games whose disc has no icon, or wasn't read yet. Blocking. */
+  private fun loadCovers(games: List<Game>): Map<Uri, ImageBitmap> =
+    RomMLibrary.covers(games).mapValues { (_, cover) -> cover.also { it.prepareToDraw() }.asImageBitmap() }
 
   /**
    * The disc icons (small PNGs in the disc info cache), decoded once off the

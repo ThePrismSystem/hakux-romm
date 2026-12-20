@@ -2,3 +2,7 @@
 	path = external/fex
 	url = https://github.com/rfandango/FEX.git
 	branch = hakuX
+[submodule "external/RomM-On-Demand"]
+	path = external/RomM-On-Demand
+	url = https://github.com/ThePrismSystem/RomM-On-Demand.git
+	branch = feat/watermelonds-host
