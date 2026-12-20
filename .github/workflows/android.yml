@@ -1,0 +1,119 @@
+# Builds hakuX RomM (arm64) for pull requests, master and release tags, and attaches the APK to the
+# run. A tag named after the hakuX version it's based on, then -romm. and a number (such as
+# 1.3.0-romm.1), also publishes the APK as a GitHub release.
+name: Android
+
+on:
+  push:
+    branches: [master]
+    tags: ["*-romm.*"]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: android-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+env:
+  NDK_VERSION: 29.0.14206865
+  CMAKE_VERSION: 3.31.6
+
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Get the engine and FEX
+        run: |
+          git submodule update --init --depth 1 external/RomM-On-Demand external/fex
+          git -C external/fex submodule update --init --depth 1 External/fmt External/range-v3 \
+            External/rpmalloc External/unordered_dense External/xxhash Source/Common/cpp-optparse
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 21
+          cache: gradle
+
+      - name: Install the Android NDK, CMake and Ninja
+        run: |
+          sudo apt-get update -q
+          sudo apt-get install -y -q ninja-build
+          sdkmanager="$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager"
+          yes | "$sdkmanager" --licenses > /dev/null
+          "$sdkmanager" --install "ndk;$NDK_VERSION" "cmake;$CMAKE_VERSION" "build-tools;36.1.0" > /dev/null
+          echo "ANDROID_NDK_HOME=$ANDROID_HOME/ndk/$NDK_VERSION" >> "$GITHUB_ENV"
+
+      - name: Cache the dependencies
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cache/hakux-deps
+            ~/.cache/romm-kit/vcpkg
+            ~/.cache/vcpkg/archives
+          key: deps-${{ hashFiles('.github/scripts/fetch-deps.sh', 'tools/native/*.patch', 'external/RomM-On-Demand/packaging/common/vcpkg-revision.txt', 'external/RomM-On-Demand/android/build-libromm.sh') }}
+
+      - name: Build the core
+        run: |
+          .github/scripts/fetch-deps.sh ~/.cache/hakux-deps
+          cmake -S native -B build/native/core -G Ninja \
+            -DCMAKE_TOOLCHAIN_FILE="$ANDROID_NDK_HOME/build/cmake/android.toolchain.cmake" \
+            -DANDROID_ABI=arm64-v8a -DANDROID_PLATFORM=android-28 -DCMAKE_BUILD_TYPE=Release \
+            -DNC_DEPS="$HOME/.cache/hakux-deps"
+          ninja -C build/native/core hakuxcore
+          ANDROID_NDK="$ANDROID_NDK_HOME" tools/native/app-libs.sh
+
+      - name: Build RomM-On-Demand
+        run: external/RomM-On-Demand/android/build-libromm.sh arm64-v8a android/romm/sdk
+
+      - name: Set up signing
+        env:
+          KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+        run: |
+          if [[ -n "$KEYSTORE_BASE64" ]]; then
+            base64 -d <<< "$KEYSTORE_BASE64" > "$RUNNER_TEMP/release.jks"
+            printf '%s\n' "storeFile=$RUNNER_TEMP/release.jks" "storePassword=$KEYSTORE_PASSWORD" \
+              "keyAlias=$KEY_ALIAS" "keyPassword=$KEYSTORE_PASSWORD" > android/key.properties
+          elif [[ "$GITHUB_REF" == refs/tags/* ]]; then
+            echo "Release tags need the signing secrets" >&2
+            exit 1
+          fi # without a key the APK gets this run's debug key, and doesn't install over another run's
+
+      - name: Run the tests
+        working-directory: android
+        run: ./gradlew --no-daemon :romm-kit:testDebugUnitTest :app:testDebugUnitTest
+
+      - name: Build the APK
+        working-directory: android
+        run: |
+          version="$(git rev-parse --short HEAD)"
+          release=0
+          if [[ "$GITHUB_REF" == refs/tags/* ]]; then
+            version="$GITHUB_REF_NAME"
+            release="${version##*-romm.}"
+          fi
+          ./gradlew --no-daemon -Promm.release="$release" :app:assembleRelease
+          rm -f "$RUNNER_TEMP/release.jks" key.properties
+          cp app/build/outputs/apk/release/*.apk "$GITHUB_WORKSPACE/hakuXRomM-$version.apk"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: hakux-romm-apk
+          path: hakuXRomM-*.apk
+
+      - name: Publish the release
+        if: startsWith(github.ref, 'refs/tags/')
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: >
+          gh release create "$GITHUB_REF_NAME" hakuXRomM-*.apk --repo "$GITHUB_REPOSITORY"
+          --title "hakuX RomM $GITHUB_REF_NAME" --generate-notes
+          --notes "hakuX ${GITHUB_REF_NAME%-romm*} with RomM streaming and save sync (arm64).
+          It installs next to hakuX."
